@@ -136,6 +136,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/projects/submit', [ParticipantProjectController::class, 'submit'])->name('projects.submit');
         Route::get('/projects/{project}', [ParticipantProjectController::class, 'show'])->name('projects.show');
         Route::post('/projects/{project}/charter', [ParticipantProjectController::class, 'updateCharter'])->name('projects.charter.update');
+        Route::post('/projects/{project}/team', [ParticipantProjectController::class, 'updateTeam'])->name('projects.team.update');
         Route::post('/projects/{project}/files', [ParticipantProjectController::class, 'uploadFile'])->name('projects.files.upload');
         Route::get('/projects/{project}/files/{file}/download', [ParticipantProjectController::class, 'downloadFile'])->name('projects.files.download');
         Route::get('/projects/{project}/files/{file}/preview/{asset?}', [ParticipantProjectController::class, 'previewFile'])->where('asset', '.*')->name('projects.files.preview');

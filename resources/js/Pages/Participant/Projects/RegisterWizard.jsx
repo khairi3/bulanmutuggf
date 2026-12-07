@@ -111,6 +111,26 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
         setIsManualModalOpen(true);
     };
 
+    const getCsrfHeaders = () => {
+        const headers = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+        };
+        const xsrfCookie = document.cookie
+            .split('; ')
+            .find((row) => row.startsWith('XSRF-TOKEN='));
+        if (xsrfCookie) {
+            headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrfCookie.split('=')[1] || '');
+        } else {
+            const metaToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+            if (metaToken) {
+                headers['X-CSRF-TOKEN'] = metaToken;
+            }
+        }
+        return headers;
+    };
+
     const handleSaveManualMember = async (e) => {
         e?.preventDefault();
         const errors = {};
@@ -132,21 +152,46 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
         try {
             const res = await fetch('/api/employees/quick-create', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                    'Accept': 'application/json',
-                },
+                credentials: 'same-origin',
+                headers: getCsrfHeaders(),
                 body: JSON.stringify(manualForm),
             });
 
+            if (res.status === 419) {
+                setManualErrors({ general: 'Sesi keamanan telah diperbarui. Silakan muat ulang (Refresh) halaman lalu coba lagi.' });
+                return;
+            }
+
+            if (res.status === 401 || res.redirected) {
+                setManualErrors({ general: 'Sesi login Anda telah berakhir. Silakan login kembali.' });
+                return;
+            }
+
+            const contentType = res.headers.get('content-type') || '';
+            if (!contentType.includes('application/json')) {
+                setManualErrors({ general: `Gagal menyimpan anggota manual (Status ${res.status}). Silakan muat ulang halaman dan coba lagi.` });
+                return;
+            }
+
             const data = await res.json();
             if (!res.ok) {
-                setManualErrors(data.errors || { general: data.message || 'Gagal menambahkan anggota manual.' });
+                if (data.errors) {
+                    const flatErrors = {};
+                    Object.entries(data.errors).forEach(([k, v]) => {
+                        flatErrors[k] = Array.isArray(v) ? v[0] : v;
+                    });
+                    setManualErrors(flatErrors);
+                } else {
+                    setManualErrors({ general: data.message || 'Gagal menambahkan anggota manual.' });
+                }
                 return;
             }
 
             const newEmp = data.employee;
+            if (!newEmp) {
+                setManualErrors({ general: 'Data anggota tidak dikembalikan oleh server.' });
+                return;
+            }
             if (newEmp.id === currentEmployee?.id) {
                 setManualErrors({ general: 'Ketua tim sudah terdaftar otomatis.' });
                 return;
@@ -161,7 +206,7 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
             setManualForm({ full_name: '', employee_index: '', unit: '', position: '' });
         } catch (err) {
             console.error('Error saving manual employee:', err);
-            setManualErrors({ general: 'Terjadi kesalahan sistem saat menyimpan anggota manual.' });
+            setManualErrors({ general: 'Tidak dapat terhubung ke server saat menyimpan anggota manual. Periksa koneksi internet Anda lalu coba lagi.' });
         } finally {
             setIsSavingManual(false);
         }
@@ -304,10 +349,8 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
         try {
             const res = await fetch('/participant/projects/draft', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                },
+                credentials: 'same-origin',
+                headers: getCsrfHeaders(),
                 body: JSON.stringify(payload),
             });
             const data = await res.json();
@@ -531,7 +574,7 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                                                 {currentEmployee?.full_name} (Ketua Tim)
                                             </span>
                                             <p className="text-xs text-slate-500 font-mono mt-0.5">
-                                                {currentEmployee?.employee_index} · {currentEmployee?.unit} · {currentEmployee?.employee_level}
+                                                {currentEmployee?.employee_index} · {currentEmployee?.unit}
                                             </p>
                                         </div>
                                     </div>
@@ -703,11 +746,11 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                                 <Input
                                     id="title"
                                     label="Judul Project Perbaikan"
-                                    maxLength={150}
+                                    maxLength={250}
                                     placeholder="Contoh: Otomasi Sortir Buah Nanas dengan AI Vision di Packing House PG1"
                                     value={charter.title}
                                     onChange={(e) => setCharter({ ...charter, title: e.target.value })}
-                                    helperText={`${charter.title.length}/150 karakter`}
+                                    helperText={`${charter.title.length}/250 karakter`}
                                     required
                                 />
                             </div>
@@ -719,7 +762,7 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                                 </label>
                                 <textarea
                                     rows={3}
-                                    maxLength={1500}
+                                    maxLength={3000}
                                     placeholder="Ringkasan eksekutif latar belakang, solusi terobosan, dan dampak utama perbaikan..."
                                     value={charter.executive_summary}
                                     onChange={(e) => setCharter({ ...charter, executive_summary: e.target.value })}
@@ -727,7 +770,7 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                                     required
                                 />
                                 <span className="text-[11px] text-slate-400 block text-right">
-                                    {charter.executive_summary.length}/1500 karakter
+                                    {charter.executive_summary.length}/3000 karakter
                                 </span>
                             </div>
 
@@ -738,7 +781,7 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                                 </label>
                                 <textarea
                                     rows={3}
-                                    maxLength={1500}
+                                    maxLength={3000}
                                     placeholder="Jelaskan secara spesifik masalah di lapangan, data kerugian/biaya/waktu yang terjadi..."
                                     value={charter.problem_statement}
                                     onChange={(e) => setCharter({ ...charter, problem_statement: e.target.value })}
@@ -746,7 +789,7 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                                     required
                                 />
                                 <span className="text-[11px] text-slate-400 block text-right">
-                                    {charter.problem_statement.length}/1500 karakter
+                                    {charter.problem_statement.length}/3000 karakter
                                 </span>
                             </div>
 
@@ -757,7 +800,7 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                                 </label>
                                 <textarea
                                     rows={2}
-                                    maxLength={1000}
+                                    maxLength={2000}
                                     placeholder="Target spesifik yang terukur (misal: Menurunkan reject buah dari 12% menjadi 3% dalam 3 bulan)..."
                                     value={charter.goal_statement}
                                     onChange={(e) => setCharter({ ...charter, goal_statement: e.target.value })}
@@ -765,7 +808,7 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                                     required
                                 />
                                 <span className="text-[11px] text-slate-400 block text-right">
-                                    {charter.goal_statement.length}/1000 karakter
+                                    {charter.goal_statement.length}/2000 karakter
                                 </span>
                             </div>
 
@@ -899,7 +942,7 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                                     </label>
                                     <input
                                         type="text"
-                                        maxLength={150}
+                                        maxLength={250}
                                         placeholder="Contoh: Optimasi Konsumsi Listrik & Efisiensi Energi di Plant A"
                                         value={charter.title}
                                         onChange={(e) => setCharter({ ...charter, title: e.target.value })}
@@ -908,7 +951,7 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                                     />
                                     <div className="flex justify-between items-center text-[11px] text-slate-500">
                                         <span>Beri judul singkat yang merepresentasikan perbaikan lomba Anda.</span>
-                                        <span className="font-mono">{charter.title.length}/150 karakter</span>
+                                        <span className="font-mono">{charter.title.length}/250 karakter</span>
                                     </div>
                                 </div>
                             )}

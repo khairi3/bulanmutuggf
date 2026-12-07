@@ -950,23 +950,39 @@ export default function VerifierDashboard({
                         <div>
                             Menampilkan {projects.from || 0} - {projects.to || 0} dari {projects.total} project
                         </div>
-                        <div className="flex items-center gap-1">
-                            {projects.links.map((link, idx) => (
-                                <Link
-                                    key={idx}
-                                    href={link.url || '#'}
-                                    preserveScroll
-                                    preserveState
-                                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
-                                        link.active
-                                            ? 'bg-emerald-600 text-white shadow-xs'
-                                            : link.url
-                                            ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                                            : 'text-slate-300 cursor-not-allowed'
-                                    }`}
-                                    dangerouslySetInnerHTML={{ __html: link.label }}
-                                />
-                            ))}
+                        <div className="flex flex-wrap items-center gap-1">
+                            {projects.links.map((link, idx) => {
+                                const label = link.label === 'pagination.previous'
+                                    ? '&laquo; Sebelumnya'
+                                    : link.label === 'pagination.next'
+                                        ? 'Berikutnya &raquo;'
+                                        : link.label;
+
+                                if (!link.url) {
+                                    return (
+                                        <span
+                                            key={idx}
+                                            className="px-3 py-1.5 rounded-lg font-semibold bg-slate-50 text-slate-300 border border-slate-100 cursor-not-allowed select-none"
+                                            dangerouslySetInnerHTML={{ __html: label }}
+                                        />
+                                    );
+                                }
+
+                                return (
+                                    <Link
+                                        key={idx}
+                                        href={link.url}
+                                        preserveScroll
+                                        preserveState
+                                        className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
+                                            link.active
+                                                ? 'bg-emerald-600 text-white shadow-xs'
+                                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                        }`}
+                                        dangerouslySetInnerHTML={{ __html: label }}
+                                    />
+                                );
+                            })}
                         </div>
                     </div>
                 )}

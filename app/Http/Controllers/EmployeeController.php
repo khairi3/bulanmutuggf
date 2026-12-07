@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -162,15 +163,20 @@ class EmployeeController extends Controller
             } while (Employee::where('employee_index', $employeeIndex)->exists());
         }
 
-        $employee = Employee::create([
+        $employeeData = [
             'employee_index' => $employeeIndex,
             'full_name' => $fullName,
             'unit' => $unit,
             'position' => $position ?: 'Anggota Tim',
             'employee_level' => 'Manual',
             'is_active' => true,
-            'is_manual' => true,
-        ]);
+        ];
+
+        if (Schema::hasColumn('employees', 'is_manual')) {
+            $employeeData['is_manual'] = true;
+        }
+
+        $employee = Employee::create($employeeData);
 
         AuditLog::log(
             action: 'QUICK_CREATE_EMPLOYEE',
