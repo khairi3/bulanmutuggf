@@ -227,33 +227,50 @@ class ParticipantProjectController extends Controller
         $streamId = $request->input('stream_id');
         $stream = Stream::with('categoryDimensions')->findOrFail($streamId);
 
+        // Normalisasi newline (\r\n -> \n) agar hitungan panjang teks konsisten antara browser & server
+        $request->merge([
+            'title' => is_string($request->input('title')) ? str_replace("\r\n", "\n", trim($request->input('title'))) : $request->input('title'),
+            'executive_summary' => is_string($request->input('executive_summary')) ? str_replace("\r\n", "\n", $request->input('executive_summary')) : $request->input('executive_summary'),
+            'problem_statement' => is_string($request->input('problem_statement')) ? str_replace("\r\n", "\n", $request->input('problem_statement')) : $request->input('problem_statement'),
+            'goal_statement' => is_string($request->input('goal_statement')) ? str_replace("\r\n", "\n", $request->input('goal_statement')) : $request->input('goal_statement'),
+        ]);
+
         $rules = [
             'stream_id' => ['required', 'exists:streams,id'],
-            'title' => ['required', 'string', 'max:150'],
+            'title' => ['required', 'string', 'max:250'],
             'agree_originality' => ['accepted'],
         ];
 
         $messages = [
             'agree_originality.accepted' => 'Anda wajib mencentang pernyataan orisinalitas karya.',
             'title.required' => 'Judul project wajib diisi.',
+            'title.max' => 'Judul project maksimal 250 karakter.',
+            'executive_summary.required' => 'Executive Summary wajib diisi.',
+            'executive_summary.max' => 'Executive Summary maksimal 3.000 karakter.',
+            'problem_statement.required' => 'Problem Statement wajib diisi.',
+            'problem_statement.max' => 'Problem Statement maksimal 3.000 karakter.',
+            'goal_statement.required' => 'Goal Statement wajib diisi.',
+            'goal_statement.max' => 'Goal Statement maksimal 2.000 karakter.',
         ];
 
         // Conditional validation based on stream wizard settings
         if ($stream->enable_charter) {
-            $rules['executive_summary'] = ['required', 'string', 'max:1500'];
-            $rules['problem_statement'] = ['required', 'string', 'max:1500'];
-            $rules['goal_statement'] = ['required', 'string', 'max:1000'];
+            $rules['executive_summary'] = ['required', 'string', 'max:3000'];
+            $rules['problem_statement'] = ['required', 'string', 'max:3000'];
+            $rules['goal_statement'] = ['required', 'string', 'max:2000'];
             $rules['milestones'] = ['required', 'array', 'min:1'];
             $rules['milestones.*.milestone'] = ['required', 'string'];
             $rules['initiatives'] = ['required', 'array', 'min:1'];
             $rules['initiatives.*.initiative'] = ['required', 'string'];
 
             $messages['milestones.min'] = 'Key Milestone wajib diisi minimal 1 baris.';
+            $messages['milestones.*.milestone.required'] = 'Nama tahapan pada Key Milestones tidak boleh kosong.';
             $messages['initiatives.min'] = 'Inisiatif perbaikan wajib diisi minimal 1 item.';
+            $messages['initiatives.*.initiative.required'] = 'Nama inisiatif perbaikan tidak boleh kosong.';
         } else {
-            $rules['executive_summary'] = ['nullable', 'string', 'max:1500'];
-            $rules['problem_statement'] = ['nullable', 'string', 'max:1500'];
-            $rules['goal_statement'] = ['nullable', 'string', 'max:1000'];
+            $rules['executive_summary'] = ['nullable', 'string', 'max:3000'];
+            $rules['problem_statement'] = ['nullable', 'string', 'max:3000'];
+            $rules['goal_statement'] = ['nullable', 'string', 'max:2000'];
             $rules['milestones'] = ['nullable', 'array'];
             $rules['initiatives'] = ['nullable', 'array'];
         }
@@ -567,17 +584,36 @@ class ParticipantProjectController extends Controller
     {
         $this->authorize('update', $project);
 
+        $request->merge([
+            'title' => is_string($request->input('title')) ? str_replace("\r\n", "\n", trim($request->input('title'))) : $request->input('title'),
+            'executive_summary' => is_string($request->input('executive_summary')) ? str_replace("\r\n", "\n", $request->input('executive_summary')) : $request->input('executive_summary'),
+            'problem_statement' => is_string($request->input('problem_statement')) ? str_replace("\r\n", "\n", $request->input('problem_statement')) : $request->input('problem_statement'),
+            'goal_statement' => is_string($request->input('goal_statement')) ? str_replace("\r\n", "\n", $request->input('goal_statement')) : $request->input('goal_statement'),
+        ]);
+
+        $charterEnabled = (bool) ($project->stream?->enable_charter ?? true);
+
         $request->validate([
-            'title' => ['required', 'string', 'max:150'],
-            'executive_summary' => ['required', 'string', 'max:1500'],
-            'problem_statement' => ['required', 'string', 'max:1500'],
-            'goal_statement' => ['required', 'string', 'max:1000'],
+            'title' => ['required', 'string', 'max:250'],
+            'executive_summary' => [$charterEnabled ? 'required' : 'nullable', 'string', 'max:3000'],
+            'problem_statement' => [$charterEnabled ? 'required' : 'nullable', 'string', 'max:3000'],
+            'goal_statement' => [$charterEnabled ? 'required' : 'nullable', 'string', 'max:2000'],
             'change_note' => ['required', 'string', 'max:255'],
-            'milestones' => ['required', 'array', 'min:1'],
-            'initiatives' => ['required', 'array', 'min:1'],
+            'milestones' => [$charterEnabled ? 'required' : 'nullable', 'array', ...($charterEnabled ? ['min:1'] : [])],
+            'milestones.*.milestone' => ['required', 'string', 'max:255'],
+            'milestones.*.target_date' => ['nullable', 'string', 'max:50'],
+            'milestones.*.pic' => ['nullable', 'string', 'max:150'],
+            'milestones.*.status' => ['nullable', 'string', 'in:Plan,In Progress,Done'],
+            'initiatives' => [$charterEnabled ? 'required' : 'nullable', 'array', ...($charterEnabled ? ['min:1'] : [])],
             'results' => ['nullable', 'array'],
         ], [
+            'title.max' => 'Judul project maksimal 250 karakter.',
+            'executive_summary.max' => 'Executive Summary maksimal 3.000 karakter.',
+            'problem_statement.max' => 'Problem Statement maksimal 3.000 karakter.',
+            'goal_statement.max' => 'Goal Statement maksimal 2.000 karakter.',
             'change_note.required' => 'Catatan perubahan wajib diisi untuk riwayat versi charter.',
+            'milestones.min' => 'Key Milestones wajib memiliki minimal 1 tahapan.',
+            'milestones.*.milestone.required' => 'Nama tahapan pada Key Milestones tidak boleh kosong.',
         ]);
 
         $user = $request->user();
@@ -615,6 +651,185 @@ class ParticipantProjectController extends Controller
         });
 
         return back()->with('success', 'Project Charter berhasil diperbarui ke versi baru!');
+    }
+
+    /**
+     * Update team members and/or transfer project leadership by current leader.
+     */
+    public function updateTeam(Request $request, Project $project): RedirectResponse
+    {
+        $user = $request->user();
+
+        if ($project->leader_employee_id !== $user->employee_id && ! $user->hasRole('admin')) {
+            abort(403, 'Hanya Ketua Tim yang dapat mengubah susunan anggota atau mengganti ketua project.');
+        }
+
+        if ($project->is_locked || in_array($project->status, Project::CONVENTION_STATUSES, true)) {
+            return back()->with('error', 'Susunan tim tidak dapat diubah karena project sudah difinalisasi atau terkunci.');
+        }
+
+        $validated = $request->validate([
+            'leader_employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'member_employee_ids' => ['required', 'array', 'min:1'],
+            'member_employee_ids.*' => ['integer', 'exists:employees,id'],
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'leader_employee_id.required' => 'Ketua tim wajib dipilih.',
+            'member_employee_ids.required' => 'Daftar anggota tim tidak boleh kosong.',
+            'reason.required' => 'Alasan perubahan susunan tim wajib diisi.',
+            'reason.min' => 'Alasan perubahan minimal 5 karakter.',
+            'reason.max' => 'Alasan perubahan maksimal 500 karakter.',
+        ]);
+
+        $newLeaderId = (int) $validated['leader_employee_id'];
+        $newMemberIds = collect($validated['member_employee_ids'])
+            ->map(fn ($id) => (int) $id)
+            ->push($newLeaderId)
+            ->unique()
+            ->values();
+
+        $stream = $project->stream;
+        $teamCount = $newMemberIds->count();
+
+        if ($stream && $stream->enable_team) {
+            if ($teamCount < $stream->team_min || $teamCount > $stream->team_max) {
+                throw ValidationException::withMessages([
+                    'member_employee_ids' => "Jumlah anggota tim untuk stream {$stream->name} harus antara {$stream->team_min} sampai {$stream->team_max} orang (saat ini {$teamCount} orang).",
+                ]);
+            }
+        }
+
+        // Validasi kuota maksimal project per karyawan untuk anggota baru
+        $oldLeaderId = (int) $project->leader_employee_id;
+        $oldMemberIds = $project->teamMembers()->pluck('employee_id')->map(fn ($id) => (int) $id);
+        $addedIds = $newMemberIds->diff($oldMemberIds)->values();
+        $removedIds = $oldMemberIds->diff($newMemberIds)->values();
+
+        if ($stream && $stream->max_projects_per_employee > 0) {
+            foreach ($addedIds as $empId) {
+                $existingCount = Project::where('stream_id', $stream->id)
+                    ->where('id', '!=', $project->id)
+                    ->where('status', '!=', Project::STATUS_DRAFT)
+                    ->where(function ($q) use ($empId) {
+                        $q->where('leader_employee_id', $empId)
+                            ->orWhereHas('teamMembers', fn ($tm) => $tm->where('employee_id', $empId));
+                    })
+                    ->count();
+
+                if ($existingCount >= $stream->max_projects_per_employee) {
+                    $emp = Employee::find($empId);
+                    throw ValidationException::withMessages([
+                        'member_employee_ids' => "Karyawan {$emp?->full_name} ({$emp?->employee_index}) telah mencapai batas maksimal ({$stream->max_projects_per_employee}) project di stream ini.",
+                    ]);
+                }
+            }
+        }
+
+        $reason = trim($validated['reason']);
+        $leaderChanged = $newLeaderId !== $oldLeaderId;
+        $actorName = $user->employee?->full_name ?? $user->name ?? 'Ketua Tim';
+        $regCode = $project->registration_code ?? ('Project #'.$project->id);
+
+        DB::transaction(function () use (
+            $project,
+            $oldLeaderId,
+            $newLeaderId,
+            $oldMemberIds,
+            $newMemberIds,
+            $addedIds,
+            $removedIds,
+            $reason,
+            $leaderChanged,
+            $actorName,
+            $regCode
+        ) {
+            // Update ketua pada project
+            if ($leaderChanged) {
+                $project->update(['leader_employee_id' => $newLeaderId]);
+            }
+
+            // Sinkronisasi ulang daftar anggota tim
+            $project->teamMembers()->delete();
+            foreach ($newMemberIds as $empId) {
+                $isLeader = $empId === $newLeaderId;
+                TeamMember::create([
+                    'project_id' => $project->id,
+                    'employee_id' => $empId,
+                    'member_role' => $isLeader ? 'leader' : 'member',
+                    'can_edit' => $isLeader,
+                ]);
+            }
+
+            // Audit Log
+            AuditLog::log(
+                action: $leaderChanged ? 'TRANSFER_PROJECT_LEADER' : 'UPDATE_TEAM_MEMBERS',
+                entityType: 'Project',
+                entityId: $project->id,
+                before: [
+                    'leader_employee_id' => $oldLeaderId,
+                    'member_employee_ids' => $oldMemberIds->all(),
+                ],
+                after: [
+                    'leader_employee_id' => $newLeaderId,
+                    'member_employee_ids' => $newMemberIds->all(),
+                ],
+                reason: "Perubahan tim oleh {$actorName}: {$reason}"
+            );
+
+            // Notifikasi ke ketua baru jika terjadi serah terima ketua
+            if ($leaderChanged) {
+                $newLeaderUser = User::where('employee_id', $newLeaderId)->first();
+                if ($newLeaderUser) {
+                    Notification::send(
+                        userId: $newLeaderUser->id,
+                        type: 'team_leader_changed',
+                        title: "Anda Ditunjuk Sebagai Ketua Tim ({$regCode})",
+                        message: "{$actorName} menyerahkan jabatan Ketua Tim project '{$project->title}' ({$regCode}) kepada Anda. Alasan: {$reason}",
+                        link: "/participant/projects/{$project->id}"
+                    );
+                }
+            }
+
+            // Notifikasi ke anggota baru yang ditambahkan
+            $addedUsers = User::whereIn('employee_id', $addedIds->reject(fn ($id) => $id === $newLeaderId && $leaderChanged))->get();
+            foreach ($addedUsers as $u) {
+                Notification::send(
+                    userId: $u->id,
+                    type: 'team_member_added',
+                    title: "Ditambahkan ke Tim Project ({$regCode})",
+                    message: "{$actorName} menambahkan Anda sebagai anggota tim pada project '{$project->title}' ({$regCode}). Alasan: {$reason}",
+                    link: "/participant/projects/{$project->id}"
+                );
+            }
+
+            // Notifikasi ke anggota yang dikeluarkan (kecuali pelaku sendiri)
+            $removedUsers = User::whereIn('employee_id', $removedIds)->get();
+            foreach ($removedUsers as $u) {
+                if ($u->employee_id === auth()->user()?->employee_id) {
+                    continue;
+                }
+                Notification::send(
+                    userId: $u->id,
+                    type: 'team_member_removed',
+                    title: "Perubahan Susunan Tim ({$regCode})",
+                    message: "Anda telah dikeluarkan dari susunan tim project '{$project->title}' ({$regCode}) oleh {$actorName}. Alasan: {$reason}",
+                    link: null
+                );
+            }
+        });
+
+        // Jika ketua lama memilih keluar dari tim sekalian, arahkan kembali ke dashboard peserta
+        $actorStillInTeam = $user->employee_id && $newMemberIds->contains((int) $user->employee_id);
+        if (! $actorStillInTeam && ! $user->hasRole('admin')) {
+            return redirect()->route('participant.dashboard')
+                ->with('success', "Jabatan Ketua Tim {$regCode} berhasil diserahkan dan Anda telah keluar dari tim.");
+        }
+
+        $msg = $leaderChanged
+            ? 'Susunan tim & pergantian Ketua Project berhasil disimpan.'
+            : 'Susunan anggota tim berhasil diperbarui.';
+
+        return back()->with('success', $msg);
     }
 
     /**

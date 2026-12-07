@@ -1124,8 +1124,15 @@ export default function VerifierProjectShow({
                                     </div>
                                     <div>
                                         <span className="text-slate-400 block font-semibold">Ketua Tim:</span>
-                                        <span className="text-slate-900 font-bold">{project.leader?.full_name} ({project.leader?.employee_index})</span>
-                                        <span className="text-slate-500 block text-[11px]">{project.leader?.unit} · {project.leader?.position}</span>
+                                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                            <span className="text-slate-900 font-bold">{project.leader?.full_name} ({project.leader?.employee_index})</span>
+                                            {project.leader?.employee_level && (
+                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                    {project.leader.employee_level}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <span className="text-slate-500 block text-[11px] mt-0.5">{project.leader?.unit} · {project.leader?.position || '-'}</span>
                                     </div>
                                     <div className="sm:col-span-2">
                                         <span className="text-slate-400 block font-semibold">Kategori Terpilih:</span>
@@ -1141,12 +1148,26 @@ export default function VerifierProjectShow({
                                         <span className="text-slate-400 block font-semibold">Daftar Anggota Tim ({project.team_members?.length || 0}):</span>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1.5">
                                             {project.team_members?.map((tm) => (
-                                                <div key={tm.id} className="p-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-                                                    <div>
-                                                        <span className="font-bold text-slate-800">{tm.employee?.full_name}</span>
-                                                        <span className="text-slate-400 block text-[10px]">{tm.employee?.employee_index} · {tm.employee?.unit}</span>
+                                                <div key={tm.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                                                    <div className="min-w-0">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <span className="font-bold text-slate-800 truncate">{tm.employee?.full_name}</span>
+                                                            {tm.employee?.employee_level && (
+                                                                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0">
+                                                                    {tm.employee.employee_level}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <span className="text-slate-400 block text-[10px] mt-0.5 truncate">
+                                                            {tm.employee?.employee_index} · {tm.employee?.unit || '-'}
+                                                            {tm.employee?.position ? ` · ${tm.employee.position}` : ''}
+                                                        </span>
                                                     </div>
-                                                    <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">
+                                                    <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md shrink-0 ${
+                                                        tm.member_role === 'leader'
+                                                            ? 'bg-emerald-600 text-white'
+                                                            : 'bg-slate-200 text-slate-700'
+                                                    }`}>
                                                         {tm.member_role}
                                                     </span>
                                                 </div>
@@ -1159,38 +1180,65 @@ export default function VerifierProjectShow({
                             <Card title="Lampiran & Berkas">
                                 {project.files?.length > 0 ? (
                                     <div className="space-y-2">
-                                        {project.files.map((file) => (
-                                            <div key={file.id} className="p-2.5 rounded-lg border border-slate-200 hover:border-emerald-300 transition-colors flex items-center justify-between text-xs">
-                                                <div className="flex items-center gap-2 truncate pr-2">
-                                                    <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
-                                                    <div className="truncate">
-                                                        <p className="font-semibold text-slate-800 truncate" title={file.original_name}>
-                                                            {file.original_name}
-                                                        </p>
-                                                        <span className="text-[10px] text-slate-400 block">
-                                                            {(file.size_bytes / (1024 * 1024)).toFixed(2)} MB · {file.file_category}
-                                                        </span>
+                                        {project.files.map((file) => {
+                                            const isLink = Boolean(file.external_url);
+                                            const categoryLabel = {
+                                                final_video: 'Video Inovasi',
+                                                final_presentation: 'Presentasi Final',
+                                                supporting: 'Dokumen Pendukung',
+                                                visit_photo: 'Foto Visit',
+                                            }[file.file_category] || file.file_category;
+
+                                            return (
+                                                <div key={file.id} className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-300 transition-colors flex items-center justify-between gap-2 text-xs">
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${isLink ? 'bg-purple-50 text-purple-600' : 'bg-slate-100 text-slate-500'}`}>
+                                                            {isLink ? <ExternalLink className="w-4 h-4" /> : <Paperclip className="w-4 h-4" />}
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <p className="font-semibold text-slate-800 truncate" title={file.original_name || file.external_url}>
+                                                                {file.original_name || file.external_url}
+                                                            </p>
+                                                            <span className="text-[10px] text-slate-400 block truncate">
+                                                                {isLink
+                                                                    ? `${categoryLabel} · Tautan Eksternal`
+                                                                    : `${file.size_bytes ? (file.size_bytes / (1024 * 1024)).toFixed(2) + ' MB · ' : ''}${categoryLabel}`}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                        {isLink ? (
+                                                            <a
+                                                                href={file.external_url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-600 hover:text-white text-purple-700 font-bold text-[11px] transition-colors"
+                                                            >
+                                                                Buka Tautan
+                                                            </a>
+                                                        ) : (
+                                                            <>
+                                                                <a
+                                                                    href={`/verifier/projects/${project.id}/files/${file.id}/preview`}
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                    className="px-2 py-1 rounded-lg bg-purple-50 hover:bg-purple-600 hover:text-white text-purple-700 font-bold text-[11px] transition-colors"
+                                                                    title="Pratinjau langsung di peramban"
+                                                                >
+                                                                    Pratinjau
+                                                                </a>
+                                                                <a
+                                                                    href={`/verifier/projects/${project.id}/files/${file.id}/download`}
+                                                                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-600 hover:text-white text-slate-700 font-bold text-[11px] transition-colors"
+                                                                >
+                                                                    Unduh
+                                                                </a>
+                                                            </>
+                                                        )}
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-1.5 shrink-0">
-                                                    <a
-                                                        href={`/verifier/projects/${project.id}/files/${file.id}/preview`}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="px-2 py-1 rounded bg-purple-50 hover:bg-purple-600 hover:text-white text-purple-700 font-bold text-[11px] transition-colors"
-                                                        title="Pratinjau langsung di peramban"
-                                                    >
-                                                        Pratinjau
-                                                    </a>
-                                                    <a
-                                                        href={`/verifier/projects/${project.id}/files/${file.id}/download`}
-                                                        className="px-2 py-1 rounded bg-slate-100 hover:bg-emerald-600 hover:text-white text-slate-700 font-bold text-[11px] transition-colors"
-                                                    >
-                                                        Unduh
-                                                    </a>
-                                                </div>
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 ) : (
                                     <div className="py-6 text-center text-slate-400 text-xs">
