@@ -301,6 +301,7 @@ class ParticipantProjectController extends Controller
         $request->validate($rules, $messages);
 
         // Validate Team Size (CFG-06)
+        $allTeamIds = [$leaderEmployee->id];
         if ($stream->enable_team) {
             $memberIds = array_unique((array) $request->input('member_employee_ids', []));
             $allTeamIds = array_unique(array_merge([$leaderEmployee->id], $memberIds));
@@ -437,7 +438,7 @@ class ParticipantProjectController extends Controller
                 Notification::send(
                     userId: $u->id,
                     type: 'project_submitted',
-                    title: "Registrasi Berhasil: {$project->title}",
+                    title: Str::limit("Registrasi Berhasil: {$project->title}", 195),
                     message: "Project tim Anda berhasil diajukan dengan Kode Registrasi: {$regCode}.",
                     link: "/participant/projects/{$project->id}"
                 );

@@ -462,4 +462,118 @@ class ParticipantProjectTest extends TestCase
             'deleted_at' => null,
         ]);
     }
+
+    public function test_submit_and_update_charter_with_long_title_and_milestone_progress(): void
+    {
+        $leaderEmp = Employee::where('employee_index', 'EMP1007')->first();
+        $leader = $leaderEmp->user;
+        $member1 = Employee::where('employee_index', 'EMP1008')->first();
+        $member2 = Employee::where('employee_index', 'EMP1009')->first();
+        $cic = Stream::where('code', Stream::CODE_CIC)->first();
+        $catOptionIds = $cic->categoryDimensions->map(fn ($d) => $d->options->first()?->id)->filter()->values()->all();
+
+        $longTitle = str_repeat('Peningkatan Kualitas Nanas MD2 Terintegrasi ', 5); // ~220 chars (>150)
+        $longBody = str_repeat("Detail analisis perbaikan proses di lapangan.\r\n", 45); // ~2115 chars with CRLF
+
+        $submitRes = $this->actingAs($leader)->post('/participant/projects/submit', [
+            'stream_id' => $cic->id,
+            'title' => $longTitle,
+            'category_option_ids' => $catOptionIds,
+            'member_employee_ids' => [$member1->id, $member2->id],
+            'agree_originality' => true,
+            'executive_summary' => $longBody,
+            'problem_statement' => $longBody,
+            'goal_statement' => str_repeat("Target penurunan reject 5%.\r\n", 30),
+            'milestones' => [
+                ['milestone' => 'Identifikasi Masalah', 'target_date' => '2026-10-01', 'pic' => $leaderEmp->full_name, 'status' => 'In Progress'],
+            ],
+            'initiatives' => [
+                ['initiative' => 'Automasi Sortir', 'description' => 'Sensor optik'],
+            ],
+        ]);
+
+        $submitRes->assertSessionHas('success');
+        $project = Project::where('leader_employee_id', $leaderEmp->id)->latest('id')->first();
+        $this->assertNotNull($project);
+        $this->assertEquals(trim($longTitle), $project->title);
+
+        // Update Charter v2 with long title + milestone status In Progress -> Done
+        $updatedTitle = trim($longTitle).' Rev 2';
+        $updateRes = $this->actingAs($leader)->post("/participant/projects/{$project->id}/charter", [
+            'title' => $updatedTitle,
+            'change_note' => 'Update status milestone menjadi Done',
+            'executive_summary' => $longBody,
+            'problem_statement' => $longBody,
+            'goal_statement' => 'Target tercapai 100%',
+            'milestones' => [
+                ['milestone' => 'Identifikasi Masalah', 'target_date' => '2026-10-01', 'pic' => $leaderEmp->full_name, 'status' => 'Done'],
+                ['milestone' => 'Implementasi Lapangan', 'target_date' => '2026-11-01', 'pic' => $member1->full_name, 'status' => 'In Progress'],
+            ],
+            'initiatives' => [
+                ['initiative' => 'Automasi Sortir', 'description' => 'Sensor optik'],
+            ],
+        ]);
+
+        $updateRes->assertSessionHas('success');
+        $project->refresh();
+        $this->assertEquals($updatedTitle, $project->title);
+        $this->assertEquals(2, $project->currentVersion->version_no);
+        $this->assertEquals('Done', $project->currentVersion->milestones[0]['status']);
+    }
+
+    public function test_quick_create_manual_employee_and_leader_can_manage_team_and_transfer_leadership(): void
+    {
+        $leaderEmp = Employee::where('employee_index', 'EMP1007')->first();
+        $leader = $leaderEmp->user;
+        $member1 = Employee::where('employee_index', 'EMP1008')->first();
+        $member2 = Employee::where('employee_index', 'EMP1009')->first();
+        $member3 = Employee::where('employee_index', 'EMP1010')->first();
+        $cic = Stream::where('code', Stream::CODE_CIC)->first();
+
+        // 1. Test quickCreate manual employee (anak magang)
+        $quickRes = $this->actingAs($leader)->postJson('/api/employees/quick-create', [
+            'full_name' => 'Atta Redian Naufal',
+            'unit' => 'Production & Sourcing',
+            'position' => 'Magang',
+            'employee_index' => '',
+        ]);
+        $quickRes->assertStatus(201)->assertJsonPath('success', true);
+        $manualEmpId = $quickRes->json('employee.id');
+        $this->assertNotNull($manualEmpId);
+
+        // 2. Create project with 3 members
+        $project = Project::create([
+            'stream_id' => $cic->id,
+            'title' => 'Project Serah Terima Tim',
+            'status' => Project::STATUS_IN_VERIFICATION,
+            'registration_code' => 'BMECHPG1-888',
+            'leader_employee_id' => $leaderEmp->id,
+        ]);
+        $project->teamMembers()->createMany([
+            ['employee_id' => $leaderEmp->id, 'member_role' => 'leader', 'can_edit' => true],
+            ['employee_id' => $member1->id, 'member_role' => 'member', 'can_edit' => false],
+            ['employee_id' => $member2->id, 'member_role' => 'member', 'can_edit' => false],
+        ]);
+
+        // 3. Transfer leadership to member1 and old leader leaves team (replaced by member3)
+        $transferRes = $this->actingAs($leader)->post("/participant/projects/{$project->id}/team", [
+            'leader_employee_id' => $member1->id,
+            'member_employee_ids' => [$member1->id, $member2->id, $member3->id],
+            'reason' => 'Mutasi ketua lama ke departemen lain',
+        ]);
+
+        $transferRes->assertRedirect('/participant/dashboard');
+        $transferRes->assertSessionHas('success');
+
+        $project->refresh();
+        $this->assertEquals($member1->id, $project->leader_employee_id);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'TRANSFER_PROJECT_LEADER',
+            'entity_id' => $project->id,
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $member1->user->id,
+            'type' => 'team_leader_changed',
+        ]);
+    }
 }

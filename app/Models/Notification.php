@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class Notification extends Model
 {
@@ -40,7 +41,7 @@ class Notification extends Model
         return self::create([
             'user_id' => $userId,
             'type' => $type,
-            'title' => $title,
+            'title' => Str::limit($title, 195),
             'message' => $message,
             'link' => $link,
             'created_at' => now(),
