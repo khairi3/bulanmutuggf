@@ -23,9 +23,10 @@ import {
     ChevronRight,
     Trash2,
     AlertTriangle,
+    Lock,
 } from 'lucide-react';
 
-export default function ParticipantDashboard({ projects = [], activeEvent }) {
+export default function ParticipantDashboard({ projects = [], activeEvent, hasOpenRegistration = true }) {
     const { auth, certificates } = usePage().props;
     const employee = auth?.user?.employee;
     const [deletingDraft, setDeletingDraft] = useState(null);
@@ -87,13 +88,20 @@ export default function ParticipantDashboard({ projects = [], activeEvent }) {
                 </div>
 
                 <div className="flex items-center gap-3">
-                    <Link
-                        href="/participant/projects/create"
-                        className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold text-sm shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/50 hover:scale-[1.02] active:scale-[0.98] transition-all"
-                    >
-                        <FolderPlus className="w-4 h-4" />
-                        <span>Daftarkan Tim Baru</span>
-                    </Link>
+                    {hasOpenRegistration ? (
+                        <Link
+                            href="/participant/projects/create"
+                            className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold text-sm shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/50 hover:scale-[1.02] active:scale-[0.98] transition-all"
+                        >
+                            <FolderPlus className="w-4 h-4" />
+                            <span>Daftarkan Tim Baru</span>
+                        </Link>
+                    ) : (
+                        <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-500/20 border border-rose-400/40 text-rose-100 font-bold text-xs backdrop-blur-md">
+                            <Lock className="w-4 h-4 text-rose-300" />
+                            <span>Pendaftaran Ditutup</span>
+                        </span>
+                    )}
                 </div>
             </div>
 
@@ -162,6 +170,21 @@ export default function ParticipantDashboard({ projects = [], activeEvent }) {
                     </div>
                 )}
 
+                {/* Registration Closed Notice Banner */}
+                {!hasOpenRegistration && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 shadow-2xs flex items-start gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                            <Lock className="w-4 h-4" />
+                        </div>
+                        <div>
+                            <h3 className="font-bold text-amber-900 text-sm">Periode Pendaftaran Project Baru Telah Ditutup</h3>
+                            <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                                Pengajuan project baru sudah ditutup oleh panitia. Anda tetap dapat membuka project yang sudah disubmit di bawah untuk melakukan <strong>revisi charter, memperbarui progres milestone, mengunggah berkas, atau membalas catatan verifikator</strong>.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 {/* Section Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div>
@@ -173,13 +196,20 @@ export default function ParticipantDashboard({ projects = [], activeEvent }) {
                         </p>
                     </div>
 
-                    <Link
-                        href="/participant/projects/create"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-xs transition"
-                    >
-                        <FolderPlus className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Tambah Project Baru</span>
-                    </Link>
+                    {hasOpenRegistration ? (
+                        <Link
+                            href="/participant/projects/create"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-xs transition"
+                        >
+                            <FolderPlus className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Tambah Project Baru</span>
+                        </Link>
+                    ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 font-bold text-xs">
+                            <Lock className="w-3.5 h-3.5" />
+                            <span>Pendaftaran Ditutup</span>
+                        </span>
+                    )}
                 </div>
 
                 {/* Projects List or Empty State */}

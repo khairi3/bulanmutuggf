@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\Event;
 use App\Models\Feedback;
 use App\Models\Notification;
+use App\Models\Phase;
 use App\Models\Project;
 use App\Models\ProjectFile;
 use App\Models\Stream;
@@ -59,10 +60,16 @@ class ParticipantProjectController extends Controller
         }
 
         $activeEvent = Event::active();
+        $hasOpenRegistration = false;
+        if ($activeEvent) {
+            $activeStreams = $activeEvent->streams()->with('phases')->where('is_active', true)->get();
+            $hasOpenRegistration = $activeStreams->contains(fn (Stream $s) => $s->isPhaseOpen(Phase::REGISTRATION));
+        }
 
         return Inertia::render('Participant/Dashboard', [
             'projects' => $projects,
             'activeEvent' => $activeEvent,
+            'hasOpenRegistration' => $hasOpenRegistration,
         ]);
     }
 
@@ -80,9 +87,39 @@ class ParticipantProjectController extends Controller
         $streams = $activeEvent->streams()
             ->with(['categoryDimensions.options', 'phases'])
             ->where('is_active', true)
-            ->get();
+            ->get()
+            ->map(function (Stream $s) {
+                $phase = $s->phase(Phase::REGISTRATION);
+                $isOpen = $s->isPhaseOpen(Phase::REGISTRATION);
+                $closedReason = null;
+
+                if (! $isOpen) {
+                    if (! $phase) {
+                        $closedReason = 'Jadwal pendaftaran belum diatur';
+                    } elseif ($phase->is_locked) {
+                        $closedReason = 'Pendaftaran dikunci oleh panitia';
+                    } elseif ($phase->start_at && $phase->start_at > now()) {
+                        $closedReason = 'Dibuka pada '.$phase->start_at->format('d M Y H:i');
+                    } elseif ($phase->end_at && $phase->end_at < now()) {
+                        $closedReason = 'Ditutup pada '.$phase->end_at->format('d M Y H:i');
+                    } else {
+                        $closedReason = 'Pendaftaran sedang ditutup';
+                    }
+                }
+
+                $s->setAttribute('is_registration_open', $isOpen);
+                $s->setAttribute('registration_closed_reason', $closedReason);
+
+                return $s;
+            });
 
         $user = $request->user();
+        $isAdmin = $user->hasRole('admin');
+
+        if (! $isAdmin && ! $streams->contains(fn (Stream $s) => (bool) $s->getAttribute('is_registration_open'))) {
+            return redirect()->route('participant.dashboard')
+                ->with('warning', 'Periode pendaftaran untuk seluruh stream saat ini sedang ditutup. Anda hanya dapat membuka dan merevisi project yang sudah disubmit.');
+        }
 
         $draftProject = null;
         $draftId = $request->query('draft_id');
@@ -98,6 +135,14 @@ class ParticipantProjectController extends Controller
 
             if ($draftProject && $user->employee_id && ! $draftProject->isMember($user->employee_id)) {
                 $draftProject = null;
+            }
+
+            if ($draftProject && ! $isAdmin) {
+                $draftStream = $streams->firstWhere('id', $draftProject->stream_id);
+                if (! $draftStream || ! $draftStream->getAttribute('is_registration_open')) {
+                    return redirect()->route('participant.dashboard')
+                        ->with('error', 'Pendaftaran untuk stream draft project ini sudah ditutup oleh panitia sehingga tidak dapat dilanjutkan/disubmit.');
+                }
             }
         }
 
@@ -127,6 +172,14 @@ class ParticipantProjectController extends Controller
 
         if (! $streamId) {
             return response()->json(['success' => false, 'message' => 'Pilih stream terlebih dahulu.'], 422);
+        }
+
+        $stream = Stream::find($streamId);
+        if (! $stream || (! $user->hasRole('admin') && ! $stream->isPhaseOpen(Phase::REGISTRATION))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pendaftaran untuk stream ini sedang ditutup oleh panitia.',
+            ], 403);
         }
 
         $project = DB::transaction(function () use ($projectId, $streamId, $leaderEmployeeId, $title, $request, $user) {
@@ -226,6 +279,13 @@ class ParticipantProjectController extends Controller
 
         $streamId = $request->input('stream_id');
         $stream = Stream::with('categoryDimensions')->findOrFail($streamId);
+
+        // Enforce Registration Phase (CFG-03): tolak submit baru jika fase registrasi dikunci / di luar jadwal
+        if (! $user->hasRole('admin') && ! $stream->isPhaseOpen(Phase::REGISTRATION)) {
+            throw ValidationException::withMessages([
+                'stream_id' => "Pendaftaran untuk stream {$stream->name} saat ini sedang ditutup/dikunci oleh panitia. Anda hanya dapat merevisi project yang sudah disubmit.",
+            ]);
+        }
 
         // Normalisasi newline (\r\n -> \n) agar hitungan panjang teks konsisten antara browser & server
         $request->merge([

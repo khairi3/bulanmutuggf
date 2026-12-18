@@ -576,4 +576,61 @@ class ParticipantProjectTest extends TestCase
             'type' => 'team_leader_changed',
         ]);
     }
+
+    public function test_locked_registration_phase_blocks_new_submission_but_allows_revising_existing_project(): void
+    {
+        $leaderEmp = Employee::where('employee_index', 'EMP1007')->first();
+        $leader = $leaderEmp->user;
+        $member1 = Employee::where('employee_index', 'EMP1008')->first();
+        $member2 = Employee::where('employee_index', 'EMP1009')->first();
+        $cic = Stream::where('code', Stream::CODE_CIC)->first();
+        $catOptionIds = $cic->categoryDimensions->map(fn ($d) => $d->options->first()?->id)->filter()->values()->all();
+
+        // Create an already-submitted project before locking registration
+        $existingProject = Project::create([
+            'stream_id' => $cic->id,
+            'title' => 'Project Sudah Disubmit Sebelum Tutup',
+            'status' => Project::STATUS_SUBMITTED,
+            'registration_code' => 'BMECHPG1-777',
+            'leader_employee_id' => $leaderEmp->id,
+        ]);
+
+        // Lock registration phase for CIC
+        $cic->phases()->where('phase_type', \App\Models\Phase::REGISTRATION)->update(['is_locked' => true]);
+
+        // 1. New draft is blocked (403)
+        $draftRes = $this->actingAs($leader)->postJson('/participant/projects/draft', [
+            'stream_id' => $cic->id,
+            'title' => 'Draft Setelah Tutup',
+        ]);
+        $draftRes->assertStatus(403);
+
+        // 2. New submission is blocked (validation error on stream_id)
+        $submitRes = $this->actingAs($leader)->post('/participant/projects/submit', [
+            'stream_id' => $cic->id,
+            'title' => 'Submit Baru Setelah Tutup',
+            'category_option_ids' => $catOptionIds,
+            'member_employee_ids' => [$member1->id, $member2->id],
+            'agree_originality' => true,
+            'executive_summary' => 'Summary',
+            'problem_statement' => 'Problem',
+            'goal_statement' => 'Goal',
+            'milestones' => [['milestone' => 'M1', 'target_date' => '2026-10-01', 'pic' => 'PIC', 'status' => 'Plan']],
+            'initiatives' => [['initiative' => 'I1', 'description' => 'Desc']],
+        ]);
+        $submitRes->assertSessionHasErrors('stream_id');
+
+        // 3. Revising already-submitted project is STILL ALLOWED
+        $reviseRes = $this->actingAs($leader)->post("/participant/projects/{$existingProject->id}/charter", [
+            'title' => 'Project Sudah Disubmit (Revisi)',
+            'change_note' => 'Revisi charter setelah registrasi ditutup',
+            'executive_summary' => 'Updated Summary',
+            'problem_statement' => 'Updated Problem',
+            'goal_statement' => 'Updated Goal',
+            'milestones' => [['milestone' => 'M1', 'target_date' => '2026-10-01', 'pic' => 'PIC', 'status' => 'Done']],
+            'initiatives' => [['initiative' => 'I1', 'description' => 'Desc']],
+        ]);
+        $reviseRes->assertSessionHas('success');
+        $this->assertEquals('Project Sudah Disubmit (Revisi)', $existingProject->fresh()->title);
+    }
 }
