@@ -38,8 +38,9 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
     const [isSavingDraft, setIsSavingDraft] = useState(false);
 
     // Wizard Form Data
+    const firstOpenStream = streams?.find((s) => s.is_registration_open !== false) || streams?.[0];
     const [selectedStreamId, setSelectedStreamId] = useState(
-        draftProject?.stream_id || streams?.[0]?.id || null
+        draftProject?.stream_id || firstOpenStream?.id || null
     );
 
     // Initial team members from draft (excluding leader)
@@ -520,31 +521,51 @@ export default function RegisterWizard({ activeEvent, streams, currentEmployee, 
                     >
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
                             {streams.map((s) => {
+                                const isOpen = s.is_registration_open !== false;
                                 const isSelected = selectedStreamId === s.id;
                                 return (
                                     <div
                                         key={s.id}
-                                        onClick={() => setSelectedStreamId(s.id)}
-                                        className={`p-5 rounded-2xl border-2 cursor-pointer transition-all ${isSelected
-                                            ? 'border-emerald-600 bg-emerald-50/40 shadow-md ring-4 ring-emerald-500/10'
-                                            : 'border-slate-200 bg-white hover:border-slate-300'
-                                            }`}
+                                        onClick={() => {
+                                            if (isOpen) {
+                                                setSelectedStreamId(s.id);
+                                            }
+                                        }}
+                                        className={`p-5 rounded-2xl border-2 transition-all ${
+                                            !isOpen
+                                                ? 'border-slate-200 bg-slate-50 opacity-65 cursor-not-allowed'
+                                                : isSelected
+                                                    ? 'border-emerald-600 bg-emerald-50/40 shadow-md ring-4 ring-emerald-500/10 cursor-pointer'
+                                                    : 'border-slate-200 bg-white hover:border-slate-300 cursor-pointer'
+                                        }`}
                                     >
                                         <div className="flex items-center justify-between mb-3">
                                             <span className="font-mono text-xs px-2 py-0.5 rounded font-bold bg-slate-100 text-slate-700">
                                                 {s.code}
                                             </span>
-                                            {isSelected && (
+                                            {!isOpen ? (
+                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+                                                    🔒 Ditutup
+                                                </span>
+                                            ) : isSelected && (
                                                 <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                                             )}
                                         </div>
                                         <h4 className="font-bold text-base text-slate-900 mb-1">{s.name}</h4>
-                                        <p className="text-xs text-slate-500 mb-3">
-                                            Tim: {s.team_min} - {s.team_max} orang · Maks: {s.max_projects_per_employee} project/karyawan
-                                        </p>
-                                        <span className="text-[11px] font-bold text-emerald-700">
-                                            Format: {s.code_pattern}
-                                        </span>
+                                        {!isOpen ? (
+                                            <p className="text-xs text-rose-600 font-semibold mt-2">
+                                                {s.registration_closed_reason || 'Pendaftaran ditutup oleh panitia'}
+                                            </p>
+                                        ) : (
+                                            <>
+                                                <p className="text-xs text-slate-500 mb-3">
+                                                    Tim: {s.team_min} - {s.team_max} orang · Maks: {s.max_projects_per_employee} project/karyawan
+                                                </p>
+                                                <span className="text-[11px] font-bold text-emerald-700">
+                                                    Format: {s.code_pattern}
+                                                </span>
+                                            </>
+                                        )}
                                     </div>
                                 );
                             })}

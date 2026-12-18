@@ -100,7 +100,7 @@ class EventConfigurationSeeder extends Seeder
 
         // Phases for CIC
         $phasesData = [
-            ['type' => Phase::REGISTRATION, 'start' => '2026-09-01 00:00:00', 'end' => '2026-10-31 23:59:59'],
+            ['type' => Phase::REGISTRATION, 'start' => '2026-09-01 00:00:00', 'end' => '2026-12-31 23:59:59'],
             ['type' => Phase::VERIFICATION, 'start' => '2026-11-01 00:00:00', 'end' => '2026-11-20 23:59:59'],
             ['type' => Phase::SELECTION, 'start' => '2026-11-21 00:00:00', 'end' => '2026-11-25 23:59:59'],
             ['type' => Phase::FINALISATION, 'start' => '2026-11-26 00:00:00', 'end' => '2026-12-05 23:59:59'],
